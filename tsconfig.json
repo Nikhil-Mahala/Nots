@@ -1,0 +1,9 @@
+{
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+
+        "types": ["node"],
+        "allowImportingTsExtensions": true,
+    }
+}

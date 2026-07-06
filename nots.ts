@@ -45,7 +45,7 @@
  - `FreeListArray<T>`: add `clear()`
  - `StringView`: add `compareView`, `compareString`, `startsWith`, `endsWith`, `find`, `rfind`
  - Use `NodeJS.ErrnoException` instead of `any` as error type for wrapped callbacks of node module
- - Filesystem: add `nots_readEntireFile`, `nots_deleteDirectory`, `nots_renameOrMoveFile`, `nots_fileExists`
+ - Filesystem: add `nots_deleteDirectory`, `nots_renameOrMoveFile`, `nots_fileExists`
  - Filesystem: implement symlink copy in `nots_copyDirectoryRecursively`
  - Filesystem: deduplicate Stats→Filetype_E resolution shared by `nots_getFiletype` / `nots_getFiletypeForFd`
  - Cmd: add `timeoutMS` option to `CmdRunOpt_T`
@@ -934,6 +934,35 @@ export namespace NOTS {
     }
 
     /**
+     * Upon success:
+     * Reads entire file into buf = `Buffer` and sets `opts.buffer` equal to buf
+     *
+     * Tip:
+     * Provide empty object and check for `buffer` field in the object upon success (aka function returning true)
+     */
+    export function nots_readEntireFile(path: Filepath_T, out: {buffer?: Buffer | undefined}): boolean {
+        let _src_fd_opt = FSInternal.getFdForRead(path);
+        if (!_src_fd_opt.isOk()) { return false; }
+        const _src_fd = _src_fd_opt.unwrap();
+        const _chunks: Buffer[] = [];
+        let _result = true;
+        try {
+            let _bytesRead: number;
+            let _readBuffer = Buffer.alloc(1024 * 32);
+            while ((_bytesRead = readSync(_src_fd, _readBuffer, 0, _readBuffer.length, null)) > 0) {
+                _chunks.push(Buffer.from(_readBuffer.subarray(0, _bytesRead)));
+            }
+        } catch (error) {
+            nots_log(LogLevel_E.LOG_LEVEL_ERROR, `Could not read from file '${nots_filepathToString(path)}': ${(error as any).message}`);
+            _result = false;
+        } finally {
+            FSInternal.closeFd(_src_fd);
+        }
+        if (_result) { out.buffer = Buffer.concat(_chunks); }
+        return _result;
+    }
+
+    /**
      * Do not try to delete directory with this, as it cannot do that.
      */
     export function nots_deleteFile(path: Filepath_T): boolean {
@@ -947,7 +976,6 @@ export namespace NOTS {
     }
 
     /**
-     * nots_readEntireFile
      * nots_deleteDirectory ([recursive])
      * nots_renameOrMoveFile
      * nots_fileExists
